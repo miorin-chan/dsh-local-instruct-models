@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "owner": "@miorin/dsh-local-instruct-models",
+  "items": [
+    {
+      "id": "detail",
+      "control": "detail",
+      "title": {
+        "de": "Lokale Instruct-Modelle",
+        "en": "Local Instruct Models",
+        "es": "Modelos locales de seguimiento de instrucciones",
+        "fr": "Modèles locaux de suivi d’instructions",
+        "ja": "ローカル指示追従モデル",
+        "pt": "Modelos locais de seguimento de instruções",
+        "ru": "Локальные модели для выполнения инструкций",
+        "zh": "本地指令模型"
+      }
+    }
+  ]
+}
