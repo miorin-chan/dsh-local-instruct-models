@@ -2,3 +2,5 @@
 - insert:
     - id: dsh-local-instruct-models
       name: '@miorin/dsh-local-instruct-models'
+      config:
+        dataRoot: !!js dshHomePath('local-instruct-models')

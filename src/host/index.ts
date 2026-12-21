@@ -1,7 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import { validInput, type Answer } from '../lib/edit.js'
-import { openLocal } from '../lib/local.js'
+import { openLocal, type LocalConfig } from '../lib/local.js'
 
 export const name = 'local-instruct-models'
 export const inject = ['connection']
@@ -14,8 +14,8 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-export async function apply(ctx: Context) {
-  const local = await openLocal(ctx)
+export async function apply(ctx: Context, config: LocalConfig = {}) {
+  const local = await openLocal(ctx, config)
   ctx.on('miorin/dictation-refine/local-instruct-models', async () => {
     const { models } = await local.list()
     return models.filter(m => m.phase === 'ready').map(({ id, name }) => ({ id, name }))

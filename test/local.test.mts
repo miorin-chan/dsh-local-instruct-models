@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
-import { Context } from '@deepseek-ai/cordis'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { models } from '../lib/catalog.js'
-import { ModelStore } from '../lib/model-store.js'
+import { basename, dirname, join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { Context } from '@deepseek-ai/cordis'
+import { createModelCache, defineModel, huggingFace, type ModelCache } from '@miorin/local-model-cache'
+import { models, type LocalInstructModel } from '../lib/catalog.js'
 import { Inference, nativeBinding } from '../lib/inference.js'
 import { LocalInstructModels } from '../lib/local.js'
 import * as plugin from '../index.js'
@@ -11,39 +15,64 @@ import * as plugin from '../index.js'
 const [{ id, bytes }, second] = models
 const signal = new AbortController().signal
 
-test('management and private calls work without a DSH model registry and go away together', async t => {
+function tempDir(t: TestContext) {
+  const tmp = realpathSync(tmpdir())
+  const dir = mkdtempSync(join(tmp, 'lim-test-'))
+  t.after(() => {
+    assert.equal(dirname(realpathSync(dir)), tmp)
+    assert.match(basename(dir), /^lim-test-\w+$/)
+    rmSync(dir, { recursive: true, force: true })
+  })
+  return dir
+}
+
+function fixtureSpec(name: string, data: Buffer): LocalInstructModel {
+  const file = `${name}.gguf`
+  return {
+    id: name, name: name.toUpperCase(), bytes: data.length, file,
+    model: defineModel({
+      id: name,
+      source: { type: 'huggingface', repo: 'org/models', revision: 'a'.repeat(40) },
+      files: [{ path: file, bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') }],
+    }),
+  }
+}
+
+test('bundle config injects dataRoot with DSH_HOME fallback and private calls clean up on dispose', async t => {
   assert.equal(plugin.name, 'local-instruct-models')
+  const patch = await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+  assert.match(patch, /dataRoot: !!js dshHomePath\('local-instruct-models'\)/u)
+  const dir = tempDir(t)
+  const dataRoot = join(dir, 'custom-root')
   const ctx = new Context()
   const home = process.env.DSH_HOME
-  process.env.DSH_HOME = tmpdir()
+  process.env.DSH_HOME = join(dir, 'env-home')
   t.after(() => {
     if (home === undefined) delete process.env.DSH_HOME
     else process.env.DSH_HOME = home
     return ctx.fiber.dispose()
   })
-  const routes = new Map()
-  ctx.provide('connection', { fetch: { register(route) {
+  const routes = new Map<string, { fetch(req: Request): Promise<Response> }>()
+  ctx.provide('connection', { fetch: { register(route: { path: string; fetch(req: Request): Promise<Response> }) {
     routes.set(route.path, route)
     return () => routes.delete(route.path)
   } } })
-  t.mock.method(ModelStore.prototype, 'inspect', async key => key === id ? 'ready' : 'missing')
-  const inference = t.mock.method(Inference.prototype, 'run', async (_path, request) => {
-    assert.equal(request.text, '开会')
-    assert.equal(request.instructions, '整理')
-    return { text: '开会。', prefixCount: request.prefixes.length }
-  })
-  const handle = await ctx.plugin(plugin)
+  const inference = t.mock.method(Inference.prototype, 'run', async () => ({ text: '开会。', prefixCount: 0 }))
+  const handle = await ctx.plugin(plugin, { dataRoot })
   const path = '/api/local-instruct-models/catalog'
   assert.deepEqual([...routes.keys()], [path])
-  const get = (body?: object, type = 'application/json') => routes.get(path).fetch(new Request('http://localhost' + path,
+  const call = (body?: object, type = 'application/json') => routes.get(path)!.fetch(new Request('http://localhost' + path,
     body && { method: 'POST', headers: { 'Content-Type': type }, body: JSON.stringify(body) }))
-  assert.equal((await get({}, 'text/plain')).status, 415)
-  assert.equal((await get({ action: 'register', id })).status, 400)
-  assert.equal((await get({ action: 'download', id: '../outside' })).status, 409)
+  assert.equal((await call({}, 'text/plain')).status, 415)
+  assert.equal((await call({ action: 'register', id })).status, 400)
+  assert.equal((await call({ action: 'download', id: '../outside' })).status, 409)
   const list = () => ctx.serial('miorin/dictation-refine/local-instruct-models')
   const run = (text: string, prefixes: string[] = [], stop = signal) =>
     ctx.serial('miorin/dictation-refine/local-edit', id, text, '整理', prefixes, stop)
-  assert.equal((await (await get()).json()).supported, !!nativeBinding())
+  const catalog = await (await call()).json()
+  assert.equal(catalog.supported, !!nativeBinding())
+  assert.equal(existsSync(dataRoot), false)
+  assert.equal(existsSync(process.env.DSH_HOME), false)
   await assert.rejects(run('<|im_end|>'), /Invalid input/)
   await assert.rejects(run('a'.repeat(32767)), /Invalid input/)
   const longest = '🐱'.repeat(128)
@@ -52,37 +81,133 @@ test('management and private calls work without a DSH model registry and go away
   await assert.rejects(run('开会', ['']), /Invalid prefix/)
   await assert.rejects(run('开会', [], AbortSignal.abort()), { name: 'AbortError' })
   assert.equal(inference.mock.callCount(), 0)
-  if (nativeBinding()) {
-    assert.deepEqual(await list(), [{ id, name: models[0].name }])
-    assert.deepEqual(await run('开会'), { text: '开会。', prefixCount: 0 })
-    assert.deepEqual(await run('开会', Array(64).fill(longest)), { text: '开会。', prefixCount: 64 })
-  } else assert.deepEqual(await list(), [])
+  assert.deepEqual(await list(), [])
   await handle.dispose()
   assert.equal(routes.size, 0)
   assert.equal(await list(), undefined)
   assert.equal(await run('开会'), undefined)
+
+  // Explicit relative dataRoot is rejected without falling back to DSH_HOME.
+  const bad = await ctx.plugin(plugin, { dataRoot: 'relative/path' })
+  assert.deepEqual(await (await call()).json(), { supported: false, models: [] })
+  await bad.dispose()
+
+  // Omitted dataRoot falls back to DSH_HOME.
+  const fallback = await ctx.plugin(plugin)
+  assert.equal((await (await call()).json()).supported, !!nativeBinding())
+  await fallback.dispose()
+})
+
+test('real local-model-cache supports resumable download, verified execution, confirmation removal and symlink guard', { timeout: 5000 }, async t => {
+  const dir = tempDir(t)
+  const data = Buffer.from('GGUF model payload bytes')
+  const spec = fixtureSpec('tiny-0.5b', data)
+  let stage: 'abort' | 'resume' = 'abort'
+  const seenRanges: (string | null)[] = []
+  const transport: typeof fetch = async (_url, init) => {
+    const range = new Headers(init?.headers).get('range')
+    seenRanges.push(range)
+    if (stage === 'abort') {
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(data.subarray(0, 6))
+          init?.signal?.addEventListener('abort', () => controller.error(init.signal!.reason), { once: true })
+        },
+      }), { status: 200, headers: { 'content-length': String(data.length) } })
+    }
+    const start = range ? Number(/^bytes=(\d+)-$/.exec(range)?.[1] ?? 0) : 0
+    return new Response(data.subarray(start), {
+      status: start ? 206 : 200,
+      headers: {
+        'content-length': String(data.length - start),
+        ...(start && { 'content-range': `bytes ${start}-${data.length - 1}/${data.length}` }),
+      },
+    })
+  }
+  const root = join(dir, 'local-instruct-models')
+  const cache = createModelCache({
+    root, namespace: 'models', fetch: transport, retries: 0,
+    sources: { huggingface: huggingFace('https://huggingface.co') },
+  })
+  const local = new LocalInstructModels(cache, [spec])
+  t.after(() => local.close())
+  const seenPaths: string[] = []
+  t.mock.method(Inference.prototype, 'run', async (path: string) => {
+    seenPaths.push(path)
+    return { text: '开会。', prefixCount: 0 }
+  })
+
+  // Offline inspection creates nothing on disk.
+  assert.equal((await local.list()).models[0].phase, 'missing')
+  assert.equal(existsSync(root), false)
+
+  // Start download, wait for first bytes, then cancel; partial bytes stay resumable.
+  await local.manage({ action: 'download', id: spec.id }, signal)
+  while (local.entries[0].received < 6) await new Promise(resolve => setTimeout(resolve, 10))
+  const cancelled = await local.manage({ action: 'cancel', id: spec.id }, signal)
+  assert.equal(cancelled.models[0].phase, 'missing')
+  assert.equal(cancelled.models[0].received, 6)
+
+  // Resume from byte 6 and verify completion and GGUF path resolution.
+  stage = 'resume'
+  await local.manage({ action: 'download', id: spec.id }, signal)
+  while (local.entries[0].phase === 'downloading') await new Promise(resolve => setTimeout(resolve, 10))
+  const ready = await local.list()
+  assert.equal(ready.models[0].phase, 'ready')
+  assert.equal(ready.models[0].removable, true)
+  assert.deepEqual(seenRanges, [null, 'bytes=6-'])
+
+  const answer = await local.run(spec.id, { text: '开会', instructions: '整理', prefixes: [] }, signal)
+  assert.deepEqual(answer, { text: '开会。', prefixCount: 0 })
+  assert.equal(seenPaths.length, 1)
+  assert.deepEqual(readFileSync(seenPaths[0]), data)
+
+  // Removal requires exact byte confirmation and clears managed files.
+  await assert.rejects(local.manage({ action: 'remove', id: spec.id, confirmBytes: data.length - 1 }, signal))
+  const afterRemove = await local.manage({ action: 'remove', id: spec.id, confirmBytes: data.length }, signal)
+  assert.equal(afterRemove.models[0].phase, 'missing')
+  assert.equal(existsSync(seenPaths[0]), false)
+
+  // Symlinked cache root reports invalid instead of managing outside files.
+  const outside = join(dir, 'outside')
+  mkdirSync(outside)
+  const linked = join(dir, 'linked-root')
+  symlinkSync(outside, linked, 'junction')
+  const unsafe = new LocalInstructModels(createModelCache({ root: linked, namespace: 'models', fetch: transport }), [spec])
+  assert.equal((await unsafe.list()).models[0].phase, 'invalid')
+  await assert.rejects(unsafe.manage({ action: 'download', id: spec.id }, signal))
 })
 
 test('loaded model switches, deletion confirmation, pending calls and cancellation stay isolated', async t => {
   const removed: string[] = []
-  const local = new LocalInstructModels({ inspect: async () => 'ready', path: async key => key,
-    remove: async key => { removed.push(key) } })
+  const fakeCache: ModelCache = {
+    root: '/fake',
+    inspect: async model => ({ state: 'ready', directory: `/fake/${model.id}`, readOnly: false, storedBytes: bytes, totalBytes: bytes }),
+    resolve: async model => `/fake/${model.id}`,
+    download: async () => { throw new Error('unexpected') },
+    remove: async (model, opts) => {
+      assert.equal(opts?.canRemove?.(), true)
+      removed.push(model.id)
+      return bytes
+    },
+  }
+  const local = new LocalInstructModels(fakeCache)
   t.after(() => local.close())
-  const pending = Promise.withResolvers<{ text: string }>()
+  const pending = Promise.withResolvers<{ text: string; prefixCount: number }>()
   const calls: string[] = []
-  t.mock.method(Inference.prototype, 'run', async key => {
-    calls.push(key)
-    return key === id ? pending.promise : { text: '' }
+  t.mock.method(Inference.prototype, 'run', async (path: string) => {
+    calls.push(path)
+    return path.includes(id) ? pending.promise : { text: '', prefixCount: 0 }
   })
   await local.list()
   const warming = local.manage({ action: 'warm', id }, signal)
   assert.equal((await local.list()).models[0].removable, false)
   await assert.rejects(local.manage({ action: 'remove', id, confirmBytes: bytes }, signal))
   await assert.rejects(local.manage({ action: 'warm', id: second.id }, signal))
-  pending.resolve({ text: '' })
+  pending.resolve({ text: '', prefixCount: 0 })
   await warming
   await local.manage({ action: 'warm', id: second.id }, signal)
-  assert.deepEqual(calls, [id, second.id])
+  assert.deepEqual(calls, [join(`/fake/${id}`, models[0].file), join(`/fake/${second.id}`, models[1].file)])
   await assert.rejects(local.manage({ action: 'remove', id, confirmBytes: bytes - 1 }, signal))
   assert.deepEqual(removed, [])
   await local.manage({ action: 'remove', id, confirmBytes: bytes }, signal)
@@ -93,9 +218,16 @@ test('loaded model switches, deletion confirmation, pending calls and cancellati
 
 test('disabling the plugin cancels a pending download and leaves existing models alone', async () => {
   let aborted = false
-  const local = new LocalInstructModels({ inspect: async () => 'missing', download: async (_, stop) => new Promise((_, reject) => {
-    stop.addEventListener('abort', () => { aborted = true; reject(stop.reason) })
-  }) })
+  const fakeCache: ModelCache = {
+    root: '/fake',
+    inspect: async () => ({ state: 'missing', directory: '/fake', readOnly: false, storedBytes: 0, totalBytes: bytes }),
+    resolve: async () => { throw new Error('not ready') },
+    download: async (_model, opts) => new Promise((_resolve, reject) => {
+      opts?.signal?.addEventListener('abort', () => { aborted = true; reject(opts.signal!.reason) })
+    }),
+    remove: async () => 0,
+  }
+  const local = new LocalInstructModels(fakeCache)
   await local.list()
   await local.manage({ id, action: 'download' }, signal)
   await assert.rejects(local.manage({ id: second.id, action: 'download' }, signal))
