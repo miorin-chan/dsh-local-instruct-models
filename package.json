@@ -63,7 +63,7 @@
     "check": "npm run build:tools && npm run test:unit && npm run typecheck && node scripts/build.mjs --check && node scripts/sync-types.mjs --check"
   },
   "dependencies": {
-    "@miorin/local-model-cache": "link:../../packages/local-model-cache"
+    "@miorin/local-model-cache": "0.1.0"
   },
   "optionalDependencies": {
     "@fugood/node-llama-darwin-arm64": "1.8.0",
