@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <g stroke="url(#dsh-local-models-icon)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3v5m6-5v5m6-5v5M12 28v5m6-5v5m6-5v5M3 12h5m-5 6h5m-5 6h5m20-12h5m-5 6h5m-5 6h5"/>
+    <rect x="7" y="7" width="22" height="22" rx="5" fill="#6186ed" fill-opacity=".1"/>
+    <path d="M12 14h12m-12 4h12m-12 4h7"/>
+  </g>
+  <defs>
+    <linearGradient id="dsh-local-models-icon" x1="22" y1="9" x2="14" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7AC2FF"/>
+      <stop offset="1" stop-color="#4A65E8"/>
+    </linearGradient>
+  </defs>
+</svg>

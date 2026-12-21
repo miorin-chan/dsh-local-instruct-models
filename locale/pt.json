@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Modelos locais para revisão do ditado",
+    "description": "Baixe do Hugging Face modelos pequenos para uso local exclusivo na revisão do ditado.",
+    "detail": "docs/DETAIL.pt.md"
+  }
+}

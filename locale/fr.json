@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Modèles locaux pour la révision de la dictée",
+    "description": "Téléchargez depuis Hugging Face de petits modèles locaux réservés à la révision de la dictée.",
+    "detail": "docs/DETAIL.fr.md"
+  }
+}

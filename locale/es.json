@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Modelos locales para la revisión del dictado",
+    "description": "Descarga de Hugging Face modelos pequeños de uso local exclusivo para la revisión del dictado.",
+    "detail": "docs/DETAIL.es.md"
+  }
+}

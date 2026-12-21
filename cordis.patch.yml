@@ -1,0 +1,4 @@
+# Mount the private dictation worker and its model management route.
+- insert:
+    - id: dsh-local-models
+      name: '@miorin/dsh-local-models'

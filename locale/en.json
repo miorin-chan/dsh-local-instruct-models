@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Local models for dictation refinement",
+    "description": "Download small models from Hugging Face for offline use exclusively with Dictation refinement.",
+    "detail": "docs/DETAIL.en.md"
+  }
+}

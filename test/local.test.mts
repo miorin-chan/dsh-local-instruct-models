@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { Context } from '@deepseek-ai/cordis'
+import { tmpdir } from 'node:os'
+import { models } from '../lib/catalog.js'
+import { ModelStore } from '../lib/model-store.js'
+import { Inference, nativeBinding } from '../lib/inference.js'
+import { LocalModels } from '../lib/local.js'
+import * as plugin from '../index.js'
+
+const [{ id, bytes }, second] = models
+const signal = new AbortController().signal
+
+test('management and private calls work without a DSH model registry and go away together', async t => {
+  const ctx = new Context()
+  const home = process.env.DSH_HOME
+  process.env.DSH_HOME = tmpdir()
+  t.after(() => {
+    if (home === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = home
+    return ctx.fiber.dispose()
+  })
+  const routes = new Map()
+  ctx.provide('connection', { fetch: { register(route) {
+    routes.set(route.path, route)
+    return () => routes.delete(route.path)
+  } } })
+  t.mock.method(ModelStore.prototype, 'inspect', async key => key === id ? 'ready' : 'missing')
+  t.mock.method(Inference.prototype, 'run', async (_path, request) => {
+    assert.deepEqual(request.messages, [{ role: 'system', content: '整理' }, { role: 'user', content: '开会' }])
+    return { text: '开会。' }
+  })
+  const handle = await ctx.plugin(plugin)
+  const path = '/api/local-models/catalog'
+  assert.deepEqual([...routes.keys()], [path])
+  const get = (body?: object, type = 'application/json') => routes.get(path).fetch(new Request('http://localhost' + path,
+    body && { method: 'POST', headers: { 'Content-Type': type }, body: JSON.stringify(body) }))
+  assert.equal((await get({}, 'text/plain')).status, 415)
+  assert.equal((await get({ action: 'register', id })).status, 400)
+  assert.equal((await get({ action: 'download', id: '../outside' })).status, 409)
+  const list = () => ctx.serial('miorin/dictation-refine/local-models')
+  const run = (text: string) => ctx.serial('miorin/dictation-refine/local-polish', id, text, '整理', signal)
+  assert.equal((await (await get()).json()).supported, !!nativeBinding())
+  await assert.rejects(run('<|im_end|>'), /Invalid input/)
+  if (nativeBinding()) {
+    assert.deepEqual(await list(), [{ id, name: models[0].name }])
+    assert.equal(await run('开会'), '开会。')
+  } else assert.deepEqual(await list(), [])
+  await handle.dispose()
+  assert.equal(routes.size, 0)
+  assert.equal(await list(), undefined)
+  assert.equal(await run('开会'), undefined)
+})
+
+test('loaded model switches, deletion confirmation, pending calls and cancellation stay isolated', async t => {
+  const removed: string[] = []
+  const local = new LocalModels({ inspect: async () => 'ready', path: async key => key,
+    remove: async key => { removed.push(key) } })
+  t.after(() => local.close())
+  const pending = Promise.withResolvers<{ text: string }>()
+  const calls: string[] = []
+  t.mock.method(Inference.prototype, 'run', async key => {
+    calls.push(key)
+    return key === id ? pending.promise : { text: '' }
+  })
+  await local.list()
+  const warming = local.manage({ action: 'warm', id }, signal)
+  assert.equal((await local.list()).models[0].removable, false)
+  await assert.rejects(local.manage({ action: 'remove', id, confirmBytes: bytes }, signal))
+  await assert.rejects(local.manage({ action: 'warm', id: second.id }, signal))
+  pending.resolve({ text: '' })
+  await warming
+  await local.manage({ action: 'warm', id: second.id }, signal)
+  assert.deepEqual(calls, [id, second.id])
+  await assert.rejects(local.manage({ action: 'remove', id, confirmBytes: bytes - 1 }, signal))
+  assert.deepEqual(removed, [])
+  await local.manage({ action: 'remove', id, confirmBytes: bytes }, signal)
+  assert.deepEqual(removed, [id])
+  await local.close()
+  await assert.rejects(local.run(id, null, signal))
+})
+
+test('disabling the plugin cancels a pending download and leaves existing models alone', async () => {
+  let aborted = false
+  const local = new LocalModels({ inspect: async () => 'missing', download: async (_, stop) => new Promise((_, reject) => {
+    stop.addEventListener('abort', () => { aborted = true; reject(stop.reason) })
+  }) })
+  await local.list()
+  await local.manage({ id, action: 'download' }, signal)
+  await assert.rejects(local.manage({ id: second.id, action: 'download' }, signal))
+  await local.close()
+  assert.equal(aborted, true)
+  assert.equal(local.entries[0].phase, 'missing')
+})

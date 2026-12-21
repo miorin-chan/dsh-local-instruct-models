@@ -1,0 +1,36 @@
+# Local models for dictation refinement
+
+[简体中文](README.zh.md)
+
+Download a small model for offline text editing on the DSH host.
+No separate inference server is required. Speech recognition has its own network settings.
+This plugin never registers models with DSH or changes any model choice.
+
+## Get started
+
+1. Use DSH `0.3.0-rc.4` and a build of **Dictation refinement** with local model support.
+   With Node.js 22.18 or newer, run `pnpm install --frozen-lockfile` in this checkout, including optional dependencies.
+   Select this directory under **Plugins → Add plugin**.
+2. Open **Local models for dictation refinement** and download Qwen2.5 Instruct 0.5B (491.4 MB)
+   or 1.5B (1.12 GB) from Hugging Face.
+   You can cancel a transfer. After verification, reopen **Dictation refinement**,
+   choose **Manual → Local** and select the model.
+3. If startup is slow, use **Warm up** first.
+   The plugin releases memory after three idle minutes.
+   Check dates, numbers and negations against the original before sending.
+
+## Storage and limits
+
+Profiles sharing `$DSH_HOME` share the files in `$DSH_HOME/local-models/models/` on the host.
+Disabling the plugin stops inference and keeps the files.
+Deletion requires confirmation. Use a writable local filesystem with hard link support.
+Unexpected files are never overwritten or removed.
+
+CPU packages target macOS, Windows and Linux on x64 and arm64.
+Compatibility depends on system libraries, CPU and RAM.
+The plugin processes one passage at a time, with a 4096-token context shared by input and output.
+A missing or busy model, timeout or truncated output leaves the original intact.
+For general use, configure a model provider directly in DSH.
+This plugin exposes no general inference endpoint.
+
+[Project documentation](docs/README.md)
