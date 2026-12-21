@@ -27,9 +27,10 @@ test('management and private calls work without a DSH model registry and go away
     return () => routes.delete(route.path)
   } } })
   t.mock.method(ModelStore.prototype, 'inspect', async key => key === id ? 'ready' : 'missing')
-  t.mock.method(Inference.prototype, 'run', async (_path, request) => {
-    assert.deepEqual(request.messages, [{ role: 'system', content: '整理' }, { role: 'user', content: '开会' }])
-    return { text: '开会。' }
+  const inference = t.mock.method(Inference.prototype, 'run', async (_path, request) => {
+    assert.equal(request.text, '开会')
+    assert.equal(request.instructions, '整理')
+    return { text: '开会。', prefixCount: request.prefixes.length }
   })
   const handle = await ctx.plugin(plugin)
   const path = '/api/local-instruct-models/catalog'
@@ -40,12 +41,21 @@ test('management and private calls work without a DSH model registry and go away
   assert.equal((await get({ action: 'register', id })).status, 400)
   assert.equal((await get({ action: 'download', id: '../outside' })).status, 409)
   const list = () => ctx.serial('miorin/dictation-refine/local-instruct-models')
-  const run = (text: string) => ctx.serial('miorin/dictation-refine/local-polish', id, text, '整理', signal)
+  const run = (text: string, prefixes: string[] = [], stop = signal) =>
+    ctx.serial('miorin/dictation-refine/local-edit', id, text, '整理', prefixes, stop)
   assert.equal((await (await get()).json()).supported, !!nativeBinding())
   await assert.rejects(run('<|im_end|>'), /Invalid input/)
+  await assert.rejects(run('a'.repeat(32767)), /Invalid input/)
+  const longest = '🐱'.repeat(128)
+  await assert.rejects(run('开会', Array(65).fill(longest)), /Invalid input/)
+  await assert.rejects(run('开会', [longest + 'a']), /Invalid prefix/)
+  await assert.rejects(run('开会', ['']), /Invalid prefix/)
+  await assert.rejects(run('开会', [], AbortSignal.abort()), { name: 'AbortError' })
+  assert.equal(inference.mock.callCount(), 0)
   if (nativeBinding()) {
     assert.deepEqual(await list(), [{ id, name: models[0].name }])
-    assert.equal(await run('开会'), '开会。')
+    assert.deepEqual(await run('开会'), { text: '开会。', prefixCount: 0 })
+    assert.deepEqual(await run('开会', Array(64).fill(longest)), { text: '开会。', prefixCount: 64 })
   } else assert.deepEqual(await list(), [])
   await handle.dispose()
   assert.equal(routes.size, 0)

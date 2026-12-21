@@ -2,7 +2,8 @@ import type { Context } from '@deepseek-ai/cordis'
 import { realpath } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { models, type LocalEntry } from './catalog.js'
-import { Inference, nativeBinding, type Completion } from './inference.js'
+import type { EditRequest } from './edit.js'
+import { Inference, nativeBinding } from './inference.js'
 import { ModelStore } from './model-store.js'
 
 export class LocalInstructModels {
@@ -64,7 +65,7 @@ export class LocalInstructModels {
     return this.list()
   }
 
-  async run(id: string, options: Completion | null, signal: AbortSignal) {
+  async run(id: string, options: EditRequest | null, signal: AbortSignal) {
     const entry = this.entries.find(item => item.id === id)
     if (this.closed || !this.store || this.running || !entry || entry.phase === 'removing' || entry.phase === 'downloading') {
       throw new Error('Local model unavailable')

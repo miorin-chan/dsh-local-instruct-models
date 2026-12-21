@@ -1,5 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-connection'
+import { validInput, type Answer } from '../lib/edit.js'
 import { openLocal } from '../lib/local.js'
 
 export const name = 'local-instruct-models'
@@ -8,7 +9,8 @@ export const inject = ['connection']
 declare module '@deepseek-ai/cordis' {
   interface Events {
     'miorin/dictation-refine/local-instruct-models'(): Promise<{ id: string; name: string }[]>
-    'miorin/dictation-refine/local-polish'(id: string, text: string, instructions: string, signal: AbortSignal): Promise<string>
+    'miorin/dictation-refine/local-edit'(id: string, text: string, instructions: string,
+      prefixes: readonly string[], signal: AbortSignal): Promise<Answer>
   }
 }
 
@@ -18,15 +20,13 @@ export async function apply(ctx: Context) {
     const { models } = await local.list()
     return models.filter(m => m.phase === 'ready').map(({ id, name }) => ({ id, name }))
   })
-  ctx.on('miorin/dictation-refine/local-polish', async (id, text, instructions, signal) => {
+  ctx.on('miorin/dictation-refine/local-edit', async (id, text, instructions, prefixes, signal) => {
     signal.throwIfAborted()
-    if (!text.trim() || !instructions.trim() || text.length + instructions.length > 32768
-      || /<\|(?:im_start|im_end|endoftext)\|>/.test(text + instructions)) throw new Error('Invalid input')
-    const result = await local.run(id, {
-      messages: [{ role: 'system', content: instructions }, { role: 'user', content: text }],
-      n_predict: 2048, temperature: 0,
-    }, signal)
-    return result.text
+    if (typeof text !== 'string' || typeof instructions !== 'string' || !text.trim() || !instructions.trim()
+      || !validInput(text, instructions) || !Array.isArray(prefixes) || prefixes.length > 64) throw new Error('Invalid input')
+    const candidates = [...prefixes]
+    if (candidates.some(p => typeof p !== 'string' || !p || Buffer.byteLength(p) > 512)) throw new Error('Invalid prefix')
+    return local.run(id, { text, instructions, prefixes: candidates }, signal)
   })
   ctx.effect(() => ctx.connection.fetch.register({
     path: '/api/local-instruct-models/catalog', methods: ['GET', 'POST'], requestBody: 'buffered',

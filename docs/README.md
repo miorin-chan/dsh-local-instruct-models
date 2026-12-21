@@ -5,12 +5,32 @@
 - [使用说明](../README.zh.md)列出安装步骤、存放位置与限制。
 - [第三方说明](../THIRD-PARTY-NOTICES.md)列出运行库和权重来源。
 
-## 接入与验证
+## 接入
 
 Host 用 `miorin/dictation-refine/local-instruct-models` 返回可用的标识和名称，
-用 `miorin/dictation-refine/local-polish` 接收指定模型、转写文字、编辑指令与取消信号。
+用 `miorin/dictation-refine/local-edit` 接收 `(id, text, instructions, prefixes, signal)`，
+返回 `{ text, prefixCount }`。
+调用方按附加项从少到多提供最多 64 个完整的用户消息前缀，每个最多 512 个 UTF-8 字节。
+`prefixCount` 为 0 时只发送原文，正数 `k` 表示使用 `prefixes[k - 1] + text`。
+前缀在用户消息内，系统指令始终不变。
 私有指专用于润色。同一 Host 内的插件属于同一信任边界。
 管理路由只接受清单查询、下载、取消、预热和删除。
+
+有候选时，子进程先用当前模型的聊天模板和分词器核对原文，再从最多项开始逐个检查整条消息。
+指令和用户消息合计最多 32,768 个 UTF-16 码元，且不得包含 ChatML 控制标记。
+只有套用模板后仍能在 4,096 个词元内留出 2,048 个生成词元，才采用该候选。
+无候选、无法计数或所有候选都放不下时，照常只用原文生成，不给原文另设 2,048 个词元的上限。
+原文超出窗口、生成被截断或取消时返回失败，由调用方保留原文。
+
+## 验证
+
+2026-12-21 在 macOS arm64 上用 `@fugood/node-llama-darwin-arm64` 1.8.0 和清单中的 Qwen2.5 0.5B 实测。
+按[生成参数](https://github.com/mybigday/llama.node/blob/v1.8.0/src/LlamaContext.cpp)渲染聊天模板后，
+`tokenize(prompt)` 返回的 `tokens` 是 `Int32Array`。
+三段包含中文、英文、换行或表情的合成样本分别计得 15、19、21 个词元，与生成报告的 `timings.prompt_n` 一致。
+另用三个原始输入分别占 2,046、2,047、2,048 个词元的样本测试实际生成。
+候选分别增加 1、2、3 个词元，三次返回的 `prefixCount` 依次为 2、1、0。
+本轮预检仅实测了 0.5B。
 
 2026-12-21 在 macOS arm64、DSH `0.3.0-rc.4` 的临时配置档中测试了浅色桌面及深色 390 像素宽页面。
 实际下载、取消并重新下载 0.5B，预热后用合成转写文本完成本机推理。

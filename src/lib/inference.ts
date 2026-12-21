@@ -1,13 +1,6 @@
 import { fork, type ChildProcess } from 'node:child_process'
 import { createRequire } from 'node:module'
-
-export interface Completion {
-  messages: { role: string; content: string }[]
-  n_predict: number
-  temperature: number
-}
-
-export interface Answer { text: string }
+import type { Answer, EditRequest } from './edit.js'
 
 export function nativeBinding() {
   if (!['linux', 'win32', 'darwin'].includes(process.platform) || !['x64', 'arm64'].includes(process.arch)) return
@@ -36,7 +29,7 @@ export class Inference {
     })
   }
 
-  async run(path: string, request: Completion | null, signal: AbortSignal): Promise<Answer> {
+  async run(path: string, request: EditRequest | null, signal: AbortSignal): Promise<Answer> {
     signal.throwIfAborted()
     if (this.busy) throw new Error('Local model busy')
     this.busy = true
@@ -61,7 +54,8 @@ export class Inference {
         function finish(value?: Answer) {
           signal.removeEventListener('abort', failed)
           child.off('message', finish).off('close', failed).off('error', failed)
-          if (value && typeof value.text === 'string') resolve(value)
+          if (value && typeof value.text === 'string' && Number.isInteger(value.prefixCount)
+            && value.prefixCount >= 0 && value.prefixCount <= (request?.prefixes.length ?? 0)) resolve(value)
           else reject(new Error('Local inference failed'))
         }
         function failed() { finish() }
