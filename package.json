@@ -21,8 +21,6 @@
     "index.js",
     "client.js",
     "lib/*.js",
-    "THIRD-PARTY-NOTICES.md",
-    "licenses",
     "CHANGELOG.md",
     "LICENSE",
     "cordis.patch.yml",
