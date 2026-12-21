@@ -1,7 +1,6 @@
 {
   "name": "@miorin/dsh-local-instruct-models",
   "version": "0.1.0",
-  "private": true,
   "license": "MIT",
   "description": "Run private instruction-tuned models offline for dictation refinement on Linux, macOS and Windows.",
   "type": "module",
@@ -88,5 +87,17 @@
     "esbuild": "0.28.2",
     "react": "19.3.1",
     "typescript": "5.7.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/miorin-chan/dsh-local-instruct-models.git"
+  },
+  "homepage": "https://github.com/miorin-chan/dsh-local-instruct-models#readme",
+  "bugs": {
+    "url": "https://github.com/miorin-chan/dsh-local-instruct-models/issues"
   }
 }
