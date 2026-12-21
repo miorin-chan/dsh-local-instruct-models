@@ -5,6 +5,8 @@
     {
       "id": "detail",
       "control": "detail",
+      "group": "@miorin/dsh-atlas-profile#voice",
+      "keywords": {"en":["GGUF","warm","local instruct","offline"],"zh":["本地模型","离线","小模型","预热"]},
       "title": {
         "de": "Lokale Instruct-Modelle",
         "en": "Local Instruct Models",
