@@ -2,19 +2,19 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import { openLocal } from '../lib/local.js'
 
-export const name = 'local-models'
+export const name = 'local-instruct-models'
 export const inject = ['connection']
 
 declare module '@deepseek-ai/cordis' {
   interface Events {
-    'miorin/dictation-refine/local-models'(): Promise<{ id: string; name: string }[]>
+    'miorin/dictation-refine/local-instruct-models'(): Promise<{ id: string; name: string }[]>
     'miorin/dictation-refine/local-polish'(id: string, text: string, instructions: string, signal: AbortSignal): Promise<string>
   }
 }
 
 export async function apply(ctx: Context) {
   const local = await openLocal(ctx)
-  ctx.on('miorin/dictation-refine/local-models', async () => {
+  ctx.on('miorin/dictation-refine/local-instruct-models', async () => {
     const { models } = await local.list()
     return models.filter(m => m.phase === 'ready').map(({ id, name }) => ({ id, name }))
   })
@@ -29,7 +29,7 @@ export async function apply(ctx: Context) {
     return result.text
   })
   ctx.effect(() => ctx.connection.fetch.register({
-    path: '/api/local-models/catalog', methods: ['GET', 'POST'], requestBody: 'buffered',
+    path: '/api/local-instruct-models/catalog', methods: ['GET', 'POST'], requestBody: 'buffered',
     async fetch(request) {
       const headers = { 'Cache-Control': 'no-store' }
       if (request.method === 'GET') return Response.json(await local.list(), { headers })

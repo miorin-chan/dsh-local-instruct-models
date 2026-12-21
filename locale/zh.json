@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "口述润色本地模型",
+    "title": "本地指令模型",
     "description": "从 Hugging Face 下载小模型，专供「口述润色」在本地处理听写文本。",
     "detail": "docs/DETAIL.zh.md"
   }

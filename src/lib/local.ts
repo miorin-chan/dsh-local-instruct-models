@@ -5,7 +5,7 @@ import { models, type LocalEntry } from './catalog.js'
 import { Inference, nativeBinding, type Completion } from './inference.js'
 import { ModelStore } from './model-store.js'
 
-export class LocalModels {
+export class LocalInstructModels {
   readonly entries: LocalEntry[] = models.map(({ id, name, bytes }) => ({
     id, name, bytes, phase: 'checking', received: 0, removable: false, warm: false,
   }))
@@ -89,7 +89,7 @@ export class LocalModels {
 export async function openLocal(ctx: Context) {
   const home = process.env.DSH_HOME
   const root = home && isAbsolute(home) && nativeBinding() && await realpath(home).catch(() => undefined)
-  const local = new LocalModels(root ? new ModelStore(join(root, 'local-models', 'models'), models) : undefined)
+  const local = new LocalInstructModels(root ? new ModelStore(join(root, 'local-instruct-models', 'models'), models) : undefined)
   ctx.effect(() => () => local.close())
   return local
 }

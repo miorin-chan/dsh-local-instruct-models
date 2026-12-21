@@ -7,7 +7,7 @@ export type UI = typeof import('@deepseek-ai/dsh-client-ui-primitives')
 type Catalog = { supported: boolean; models: LocalEntry[] }
 type Command = { action: 'download' | 'cancel' | 'warm'; id: string } | { action: 'remove'; id: string; confirmBytes: number }
 type Props = {
-  t: TranslateNS<'dsh-local-models'>
+  t: TranslateNS<'dsh-local-instruct-models'>
 }
 
 const states = {
@@ -32,7 +32,7 @@ function size(bytes: number) {
   return `${+(bytes / 1e6).toFixed(1)} MB`
 }
 
-function useLocalModels() {
+function useLocalInstructModels() {
   const [catalog, setCatalog] = useState<Catalog>()
   const [pending, setPending] = useState<Command>()
   const [failed, setFailed] = useState(false)
@@ -45,7 +45,7 @@ function useLocalModels() {
     current.current = { controller, writing: !!command }
     setPending(command)
     try {
-      const response = await fetch(new URL('api/local-models/catalog', document.baseURI), {
+      const response = await fetch(new URL('api/local-instruct-models/catalog', document.baseURI), {
         cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]),
         ...(command && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command) }),
       })
@@ -80,27 +80,27 @@ function useLocalModels() {
 }
 
 const styles = `
-.lm-models .knobs-control { flex-wrap: wrap }
-.lm-models .knobs-title { overflow-wrap: anywhere }
-.lm-models .lm-remove { width: 28px; padding: 0 }
-.lm-models progress { display: block; width: min(240px, 100%); height: 6px; margin-top: 4px; accent-color: var(--dsw-alias-brand-primary) }
-.lm-remove-modal[role=dialog] { max-height: 100% }
-.lm-remove-modal .lm-remove-content { min-height: 0; overflow: auto; overflow-wrap: anywhere }
-.lm-remove-modal .lm-remove-confirm {
+.lim-models .knobs-control { flex-wrap: wrap }
+.lim-models .knobs-title { overflow-wrap: anywhere }
+.lim-models .lim-remove { width: 28px; padding: 0 }
+.lim-models progress { display: block; width: min(240px, 100%); height: 6px; margin-top: 4px; accent-color: var(--dsw-alias-brand-primary) }
+.lim-remove-modal[role=dialog] { max-height: 100% }
+.lim-remove-modal .lim-remove-content { min-height: 0; overflow: auto; overflow-wrap: anywhere }
+.lim-remove-modal .lim-remove-confirm {
   --dsw-alias-button-primary-fill: var(--dsw-alias-state-error-primary);
   --dsw-alias-button-primary-hover: color-mix(in srgb, var(--dsw-alias-state-error-primary) 90%, var(--dsw-alias-label-primary));
 }
 `
 
-export function createLocalModels({ Button, IconDownloadOutlineRegular, IconTrashOutlineRegular, Modal, StateDot, Tag, Tooltip }: UI) {
-  return function LocalModels({ t }: Props) {
-    return <KnobsPanel scope="dsh-local-models" className="lm-models" styles={styles} heading={t('local')}>
+export function createLocalInstructModels({ Button, IconDownloadOutlineRegular, IconTrashOutlineRegular, Modal, StateDot, Tag, Tooltip }: UI) {
+  return function LocalInstructModels({ t }: Props) {
+    return <KnobsPanel scope="dsh-local-instruct-models" className="lim-models" styles={styles} heading={t('local')}>
       <Rows t={t} />
     </KnobsPanel>
   }
 
   function Rows({ t }: Props) {
-    const { catalog, pending, failed, refresh } = useLocalModels()
+    const { catalog, pending, failed, refresh } = useLocalInstructModels()
     const [confirm, setConfirm] = useState<LocalEntry>()
     const close = () => setConfirm(undefined)
     if (failed) return <KnobRow title={t('local')} feedback={{ tone: 'alert', text: t('localError') }}
@@ -129,22 +129,22 @@ export function createLocalModels({ Button, IconDownloadOutlineRegular, IconTras
             {t('localDownload')}</Button>
           : !entry.warm ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void refresh({ action: 'warm', id })}>{t('warm')}</Button> : null
         const remove = !waiting && removable(entry) && <Tooltip label={t('localRemove')} side="top" portal>
-          <Button size="sm" variant="outline" className={`lm-remove ${KNOBS_DANGER_CLASS}`} disabled={busy}
+          <Button size="sm" variant="outline" className={`lim-remove ${KNOBS_DANGER_CLASS}`} disabled={busy}
             aria-label={`${t('localRemove')} ${name}`} aria-haspopup="dialog" icon={<IconTrashOutlineRegular size={16} aria-hidden />}
             onClick={() => setConfirm(entry)} />
         </Tooltip>
-        return <KnobRow key={id} role="group" aria-label={name} data-lm-model={id} wrap="wide" title={name}
+        return <KnobRow key={id} role="group" aria-label={name} data-lim-model={id} wrap="wide" title={name}
           indicator={<><StateDot state={waiting ? 'ongoing' : phase === 'ready' ? 'done' : phase === 'missing' ? 'idle' : 'error'} />
             {entry.warm && <Tag tone="success">{t('warmed')}</Tag>}</>}
           description={description} extraCopy={waiting && <progress aria-label={`${name} · ${status}`} max={1} value={progress} />}
           control={button || remove ? <>{remove}{button}</> : undefined} />
       })}
       {confirm && <Modal open tone="warning" onClose={close} title={t('localRemove')} closeLabel={t('cancel')}
-        className="lm-remove-modal" contentClassName="lm-remove-content"
+        className="lim-remove-modal" contentClassName="lim-remove-content"
         description={canRemove ? t('localQuestion', { name: confirm.name, size: size(confirm.bytes) }) : t('localError')}
         footer={<>
           <Button variant="outline" data-modal-autofocus onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" className="lm-remove-confirm" disabled={!canRemove || busy}
+          <Button variant="primary" className="lim-remove-confirm" disabled={!canRemove || busy}
             onClick={() => { close(); void refresh({ action: 'remove', id: confirm.id, confirmBytes: confirm.bytes }) }}>{t('localRemove')}</Button>
         </>} />}
     </>

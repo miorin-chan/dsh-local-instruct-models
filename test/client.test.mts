@@ -5,8 +5,8 @@ import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 
 const require = createRequire(import.meta.url)
-const name = '@miorin/dsh-local-models'
-const namespace = 'dsh-local-models'
+const name = '@miorin/dsh-local-instruct-models'
+const namespace = 'dsh-local-instruct-models'
 const slot = 'plugins.bundle.config'
 const read = (file: string) => readFile(new URL('../' + file, import.meta.url), 'utf8')
 const code = await read('client.js')
@@ -55,7 +55,7 @@ test('the model manager is scoped to its own detail page and unloads cleanly', (
   const t = (key: string) => labels.en[key]
   assert.equal(view({ view: 'list', t }), null)
   assert.equal(typeof view({ view: 'page', t })?.type, 'function')
-  assert.match(code, /api\/local-models\/catalog/)
+  assert.match(code, /api\/local-instruct-models\/catalog/)
   assert.doesNotMatch(code, /api\/dictation-refine|api\/speech-to-text/)
   dispose()
 })
@@ -79,13 +79,14 @@ test('all locales identify the model and file size before deletion and include t
     assert.equal(meta.title, messages.local)
     assert.equal(meta.detail, `docs/DETAIL.${language}.md`)
     const guide = await read(meta.detail)
+    assert.ok(guide.includes(`https://github.com/miorin-chan/${namespace}/blob/main/README`), language)
     assert.ok(guide.includes(`**${messages.warm}**`), language)
     assert.doesNotMatch(`${guide} ${meta.description} ${messages.local}`, /Qwen · Local|DSH text tasks|DSH 文本任务/)
     if (language === 'zh') {
-      assert.equal(messages.local, '口述润色本地模型')
+      assert.equal(messages.local, '本地指令模型')
       assert.match(guide, /口述润色.*本地模型/)
     }
-    if (language === 'en') assert.equal(messages.local, 'Local models for dictation refinement')
+    if (language === 'en') assert.equal(messages.local, 'Local Instruct Models')
   }
   dispose()
 })

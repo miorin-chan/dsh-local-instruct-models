@@ -5,13 +5,14 @@ import { tmpdir } from 'node:os'
 import { models } from '../lib/catalog.js'
 import { ModelStore } from '../lib/model-store.js'
 import { Inference, nativeBinding } from '../lib/inference.js'
-import { LocalModels } from '../lib/local.js'
+import { LocalInstructModels } from '../lib/local.js'
 import * as plugin from '../index.js'
 
 const [{ id, bytes }, second] = models
 const signal = new AbortController().signal
 
 test('management and private calls work without a DSH model registry and go away together', async t => {
+  assert.equal(plugin.name, 'local-instruct-models')
   const ctx = new Context()
   const home = process.env.DSH_HOME
   process.env.DSH_HOME = tmpdir()
@@ -31,14 +32,14 @@ test('management and private calls work without a DSH model registry and go away
     return { text: '开会。' }
   })
   const handle = await ctx.plugin(plugin)
-  const path = '/api/local-models/catalog'
+  const path = '/api/local-instruct-models/catalog'
   assert.deepEqual([...routes.keys()], [path])
   const get = (body?: object, type = 'application/json') => routes.get(path).fetch(new Request('http://localhost' + path,
     body && { method: 'POST', headers: { 'Content-Type': type }, body: JSON.stringify(body) }))
   assert.equal((await get({}, 'text/plain')).status, 415)
   assert.equal((await get({ action: 'register', id })).status, 400)
   assert.equal((await get({ action: 'download', id: '../outside' })).status, 409)
-  const list = () => ctx.serial('miorin/dictation-refine/local-models')
+  const list = () => ctx.serial('miorin/dictation-refine/local-instruct-models')
   const run = (text: string) => ctx.serial('miorin/dictation-refine/local-polish', id, text, '整理', signal)
   assert.equal((await (await get()).json()).supported, !!nativeBinding())
   await assert.rejects(run('<|im_end|>'), /Invalid input/)
@@ -54,7 +55,7 @@ test('management and private calls work without a DSH model registry and go away
 
 test('loaded model switches, deletion confirmation, pending calls and cancellation stay isolated', async t => {
   const removed: string[] = []
-  const local = new LocalModels({ inspect: async () => 'ready', path: async key => key,
+  const local = new LocalInstructModels({ inspect: async () => 'ready', path: async key => key,
     remove: async key => { removed.push(key) } })
   t.after(() => local.close())
   const pending = Promise.withResolvers<{ text: string }>()
@@ -82,7 +83,7 @@ test('loaded model switches, deletion confirmation, pending calls and cancellati
 
 test('disabling the plugin cancels a pending download and leaves existing models alone', async () => {
   let aborted = false
-  const local = new LocalModels({ inspect: async () => 'missing', download: async (_, stop) => new Promise((_, reject) => {
+  const local = new LocalInstructModels({ inspect: async () => 'missing', download: async (_, stop) => new Promise((_, reject) => {
     stop.addEventListener('abort', () => { aborted = true; reject(stop.reason) })
   }) })
   await local.list()

@@ -4,7 +4,7 @@ import { open } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import type { ReadableStream as NodeStream } from 'node:stream/web'
-import type { LocalModel } from './catalog.js'
+import type { LocalInstructModel } from './catalog.js'
 
 const metadata = (path: string) => lstatSync(path, { bigint: true, throwIfNoEntry: false })
 const sameFile = (a: BigIntStats, b?: BigIntStats) => !!b && a.dev === b.dev && a.ino === b.ino
@@ -27,7 +27,7 @@ function directory(path: string, create = false): BigIntStats | undefined {
   return info
 }
 
-async function verified(path: string, model: LocalModel, info: BigIntStats, signal?: AbortSignal) {
+async function verified(path: string, model: LocalInstructModel, info: BigIntStats, signal?: AbortSignal) {
   if (!info.isFile() || info.nlink !== 1n || info.size !== BigInt(model.bytes)) return false
   const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
   try {
@@ -43,7 +43,7 @@ function https(url: URL) {
   return url
 }
 
-async function source(model: LocalModel, signal: AbortSignal) {
+async function source(model: LocalInstructModel, signal: AbortSignal) {
   let url = https(new URL(model.url))
   for (let redirects = 0; redirects <= 5; redirects++) {
     signal.throwIfAborted()
@@ -62,10 +62,10 @@ async function source(model: LocalModel, signal: AbortSignal) {
 
 export class ModelStore {
   readonly #root: string
-  readonly #models = new Map<string, LocalModel>()
+  readonly #models = new Map<string, LocalInstructModel>()
   readonly #checks = new Map<string, { info: BigIntStats; result: Promise<boolean> }>()
 
-  constructor(root: string, catalog: readonly LocalModel[]) {
+  constructor(root: string, catalog: readonly LocalInstructModel[]) {
     if (!isAbsolute(root)) throw new Error('Model directory must be absolute')
     this.#root = resolve(root)
     for (const model of catalog) {

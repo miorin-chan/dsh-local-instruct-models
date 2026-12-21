@@ -7,7 +7,7 @@
 
 ## 接入与验证
 
-Host 用 `miorin/dictation-refine/local-models` 返回可用的标识和名称，
+Host 用 `miorin/dictation-refine/local-instruct-models` 返回可用的标识和名称，
 用 `miorin/dictation-refine/local-polish` 接收指定模型、转写文字、编辑指令与取消信号。
 私有指专用于润色。同一 Host 内的插件属于同一信任边界。
 管理路由只接受清单查询、下载、取消、预热和删除。

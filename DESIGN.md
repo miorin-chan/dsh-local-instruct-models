@@ -1,4 +1,4 @@
-# 产品设计
+# 本地指令模型（Local Instruct Models）
 
 本文定义预期体验与验收标准。实现说明和已执行的验证从[项目文档索引](docs/README.md)查阅。
 

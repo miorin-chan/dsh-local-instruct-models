@@ -1,9 +1,9 @@
 {
-  "name": "@miorin/dsh-local-models",
+  "name": "@miorin/dsh-local-instruct-models",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "description": "Host private, offline models for dictation refinement on Linux, macOS and Windows.",
+  "description": "Run private instruction-tuned models offline for dictation refinement on Linux, macOS and Windows.",
   "type": "module",
   "keywords": [
     "deepseek-harness",

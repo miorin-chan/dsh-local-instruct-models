@@ -1,6 +1,6 @@
 export const LABELS = {
   en: {
-    local: "Local models for dictation refinement",
+    local: "Local Instruct Models",
     localLoading: "Loading model…",
     localUnsupported: "This DSH host does not support local models.",
     localError: "Could not confirm the model status. Reload and try again.",
@@ -24,7 +24,7 @@ export const LABELS = {
     warmed: "In memory",
   },
   zh: {
-    local: "口述润色本地模型",
+    local: "本地指令模型",
     localLoading: "正在加载模型…",
     localUnsupported: "此 DSH 主机不支持本地模型。",
     localError: "无法确认模型状态，请重新加载后再试。",
@@ -48,7 +48,7 @@ export const LABELS = {
     warmed: "已预热",
   },
   ja: {
-    local: "口述の推敲用ローカルモデル",
+    local: "ローカル指示追従モデル",
     localLoading: "モデルを読み込み中…",
     localUnsupported: "この DSH ホストはローカルモデルに対応していません。",
     localError: "モデルの状態を確認できません。再読み込みしてからお試しください。",
@@ -72,7 +72,7 @@ export const LABELS = {
     warmed: "読み込み済み",
   },
   de: {
-    local: "Lokale Modelle für die Diktatüberarbeitung",
+    local: "Lokale Instruct-Modelle",
     localLoading: "Modell wird geladen…",
     localUnsupported: "Dieser DSH-Host unterstützt keine lokalen Modelle.",
     localError: "Modellstatus konnte nicht bestätigt werden. Neu laden und erneut versuchen.",
@@ -96,7 +96,7 @@ export const LABELS = {
     warmed: "Im Speicher",
   },
   fr: {
-    local: "Modèles locaux pour la révision de la dictée",
+    local: "Modèles locaux de suivi d’instructions",
     localLoading: "Chargement du modèle…",
     localUnsupported: "Cet hôte DSH ne prend pas en charge les modèles locaux.",
     localError: "Impossible de vérifier l’état du modèle. Rechargez et réessayez.",
@@ -120,7 +120,7 @@ export const LABELS = {
     warmed: "En mémoire",
   },
   es: {
-    local: "Modelos locales para la revisión del dictado",
+    local: "Modelos locales de seguimiento de instrucciones",
     localLoading: "Cargando modelo…",
     localUnsupported: "Este host de DSH no admite modelos locales.",
     localError: "No se pudo confirmar el estado del modelo. Recarga e inténtalo de nuevo.",
@@ -144,7 +144,7 @@ export const LABELS = {
     warmed: "En memoria",
   },
   pt: {
-    local: "Modelos locais para revisão do ditado",
+    local: "Modelos locais de seguimento de instruções",
     localLoading: "Carregando modelo…",
     localUnsupported: "Este host do DSH não oferece suporte a modelos locais.",
     localError: "Não foi possível confirmar o estado do modelo. Recarregue e tente de novo.",
@@ -168,7 +168,7 @@ export const LABELS = {
     warmed: "Na memória",
   },
   ru: {
-    local: "Локальные модели для правки диктовки",
+    local: "Локальные модели для выполнения инструкций",
     localLoading: "Загрузка модели в память…",
     localUnsupported: "Этот хост DSH не поддерживает локальные модели.",
     localError: "Не удалось проверить состояние модели. Обновите список и повторите попытку.",
@@ -194,5 +194,5 @@ export const LABELS = {
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
-  interface LocaleNamespaceMap { 'dsh-local-models': keyof typeof LABELS.en }
+  interface LocaleNamespaceMap { 'dsh-local-instruct-models': keyof typeof LABELS.en }
 }
