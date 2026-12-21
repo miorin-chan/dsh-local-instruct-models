@@ -8,6 +8,9 @@ export function nativeBinding() {
   catch { return undefined }
 }
 
+class RejectedEdit extends Error {}
+type WorkerReply = Answer | { rejected: true }
+
 // A single isolated process owns the native context. Native diagnostics can
 // include the tokens of the prompt, so neither output stream reaches Host logs.
 export class Inference {
@@ -51,11 +54,12 @@ export class Inference {
       }
       const child = this.child
       const answer = await new Promise<Answer>((resolve, reject) => {
-        function finish(value?: Answer) {
+        function finish(value?: WorkerReply) {
           signal.removeEventListener('abort', failed)
           child.off('message', finish).off('close', failed).off('error', failed)
-          if (value && typeof value.text === 'string' && Number.isInteger(value.prefixCount)
+          if (value && 'text' in value && typeof value.text === 'string' && Number.isInteger(value.prefixCount)
             && value.prefixCount >= 0 && value.prefixCount <= (request?.prefixes.length ?? 0)) resolve(value)
+          else if (value && 'rejected' in value && value.rejected === true && !signal.aborted) reject(new RejectedEdit('Local inference failed'))
           else reject(new Error('Local inference failed'))
         }
         function failed() { finish() }
@@ -67,7 +71,9 @@ export class Inference {
       this.timer = setTimeout(() => void this.stop(), 180_000).unref()
       return answer
     } catch (error) {
-      await this.stop()
+      if (error instanceof RejectedEdit && !signal.aborted && this.child) {
+        this.timer = setTimeout(() => void this.stop(), 180_000).unref()
+      } else await this.stop()
       throw error
     } finally { this.busy = false }
   }

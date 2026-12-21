@@ -57,8 +57,12 @@ async function select(context: NativeContext, { text, instructions, prefixes }: 
 
 export async function edit(context: NativeContext, request: EditRequest): Promise<Answer> {
   const { messages, prefixCount } = await select(context, request)
-  const result = await context.completion({ messages, n_predict: outputSize, temperature: 0 }, () => {})
-  context.clearCache(true)
+  let result: Result
+  try {
+    result = await context.completion({ messages, n_predict: outputSize, temperature: 0 }, () => {})
+  } finally {
+    context.clearCache(true)
+  }
   if (result.stopped_limited || result.truncated || result.context_full || result.interrupted
     || !result.stopped_eos || !result.text.trim()) throw new Error('Incomplete local edit')
   return { text: result.text, prefixCount }

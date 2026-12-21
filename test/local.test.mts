@@ -178,7 +178,7 @@ test('real local-model-cache supports resumable download, verified execution, co
   await assert.rejects(unsafe.manage({ action: 'download', id: spec.id }, signal))
 })
 
-test('loaded model switches, deletion confirmation, pending calls and cancellation stay isolated', async t => {
+test('concurrent runs queue serially, queued aborts stay isolated, and removal waits cleanly', async t => {
   const removed: string[] = []
   const fakeCache: ModelCache = {
     root: '/fake',
@@ -195,19 +195,35 @@ test('loaded model switches, deletion confirmation, pending calls and cancellati
   t.after(() => local.close())
   const pending = Promise.withResolvers<{ text: string; prefixCount: number }>()
   const calls: string[] = []
-  t.mock.method(Inference.prototype, 'run', async (path: string) => {
-    calls.push(path)
-    return path.includes(id) ? pending.promise : { text: '', prefixCount: 0 }
+  t.mock.method(Inference.prototype, 'run', async (path: string, req: { text: string } | null) => {
+    calls.push(`${path}:${req?.text ?? 'warm'}`)
+    return path.includes(id) && !req ? pending.promise : { text: req?.text ?? '', prefixCount: 0 }
   })
   await local.list()
   const warming = local.manage({ action: 'warm', id }, signal)
   assert.equal((await local.list()).models[0].removable, false)
   await assert.rejects(local.manage({ action: 'remove', id, confirmBytes: bytes }, signal))
-  await assert.rejects(local.manage({ action: 'warm', id: second.id }, signal))
+
+  // A queued caller that aborts rejects immediately without disturbing the active warm-up or later queued calls.
+  const waiter = new AbortController()
+  const cancelled = local.run(id, { text: '跳过', instructions: '整理', prefixes: [] }, waiter.signal)
+  const queuedEdit = local.run(id, { text: '开会', instructions: '整理', prefixes: [] }, signal)
+  const queuedSwitch = local.manage({ action: 'warm', id: second.id }, signal)
+  assert.equal((await local.list()).models[1].removable, false)
+  waiter.abort()
+  await assert.rejects(cancelled, { name: 'AbortError' })
+  assert.equal(calls.length, 1)
+
   pending.resolve({ text: '', prefixCount: 0 })
   await warming
-  await local.manage({ action: 'warm', id: second.id }, signal)
-  assert.deepEqual(calls, [join(`/fake/${id}`, models[0].file), join(`/fake/${second.id}`, models[1].file)])
+  assert.deepEqual(await queuedEdit, { text: '开会', prefixCount: 0 })
+  await queuedSwitch
+  assert.deepEqual(calls, [
+    `${join(`/fake/${id}`, models[0].file)}:warm`,
+    `${join(`/fake/${id}`, models[0].file)}:开会`,
+    `${join(`/fake/${second.id}`, models[1].file)}:warm`,
+  ])
+
   await assert.rejects(local.manage({ action: 'remove', id, confirmBytes: bytes - 1 }, signal))
   assert.deepEqual(removed, [])
   await local.manage({ action: 'remove', id, confirmBytes: bytes }, signal)
