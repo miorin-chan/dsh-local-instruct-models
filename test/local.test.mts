@@ -96,6 +96,15 @@ test('bundle config injects dataRoot with DSH_HOME fallback and private calls cl
   const fallback = await ctx.plugin(plugin)
   assert.equal((await (await call()).json()).supported, !!nativeBinding())
   await fallback.dispose()
+
+  // A symlinked ancestor in dataRoot is rejected even when the leaf directory exists.
+  const realParent = join(dir, 'real-parent')
+  mkdirSync(join(realParent, 'sub'), { recursive: true })
+  symlinkSync(realParent, join(dir, 'link-parent'))
+  const linked = await ctx.plugin(plugin, { dataRoot: join(dir, 'link-parent', 'sub') })
+  const linkedCatalog = await (await call()).json()
+  if (nativeBinding()) assert.ok(linkedCatalog.models.every((m: { phase: string }) => m.phase === 'invalid'))
+  await linked.dispose()
 })
 
 test('real local-model-cache supports resumable download, verified execution, confirmation removal and symlink guard', { timeout: 5000 }, async t => {

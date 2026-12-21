@@ -1,7 +1,8 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { createModelCache, huggingFace, type ModelCache } from '@miorin/local-model-cache'
-import { lstat, realpath } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { isAbsolute, join, resolve, sep } from 'node:path'
 import { models, type LocalEntry, type LocalInstructModel } from './catalog.js'
 import type { EditRequest } from './edit.js'
 import { Inference, nativeBinding } from './inference.js'
@@ -10,21 +11,15 @@ export interface LocalConfig {
   dataRoot?: string
 }
 
-async function resolveRoot(raw: string): Promise<string | undefined> {
-  if (!isAbsolute(raw)) return undefined
-  const tail: string[] = []
-  let current = resolve(raw)
-  while (true) {
-    const info = await lstat(current).catch(() => undefined)
-    if (info) {
-      if (info.isSymbolicLink()) return resolve(raw)
-      return join(await realpath(current), ...tail)
-    }
-    const parent = dirname(current)
-    if (parent === current) return undefined
-    tail.unshift(basename(current))
-    current = parent
-  }
+const TMP = resolve(tmpdir())
+const REAL_TMP = realpathSync(TMP)
+
+// Canonicalize only the OS temp-dir alias (e.g. macOS /var -> /private/var) so
+// local-model-cache keeps rejecting any symlink inside user or test roots.
+function normalizePrefix(path: string) {
+  const resolved = resolve(path)
+  return REAL_TMP !== TMP && (resolved === TMP || resolved.startsWith(TMP + sep))
+    ? REAL_TMP + resolved.slice(TMP.length) : resolved
 }
 
 function waitTurn(previous: Promise<void>, signal: AbortSignal) {
@@ -183,16 +178,17 @@ export class LocalInstructModels {
     this.closed = true
     this.lifetime.abort()
     this.transfer?.cancel.abort()
-    await Promise.all([this.transfer?.done, this.tail, this.engine.stop()])
+    await Promise.all([this.transfer?.done, this.tail])
+    await this.engine.stop()
   }
 }
 
-export async function openLocal(ctx: Context, config: LocalConfig = {}) {
+export function openLocal(ctx: Context, config: LocalConfig = {}) {
   const configured = config.dataRoot !== undefined
-    ? (typeof config.dataRoot === 'string' ? config.dataRoot : undefined)
+    ? (typeof config.dataRoot === 'string' && isAbsolute(config.dataRoot) ? config.dataRoot : undefined)
     : (process.env.DSH_HOME && isAbsolute(process.env.DSH_HOME)
       ? join(process.env.DSH_HOME, 'local-instruct-models') : undefined)
-  const root = configured && nativeBinding() ? await resolveRoot(configured) : undefined
+  const root = configured && nativeBinding() ? normalizePrefix(configured) : undefined
   const cache = root ? createModelCache({
     root, namespace: 'models',
     sources: { huggingface: huggingFace('https://huggingface.co') },

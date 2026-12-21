@@ -14,8 +14,8 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-export async function apply(ctx: Context, config: LocalConfig = {}) {
-  const local = await openLocal(ctx, config)
+export function apply(ctx: Context, config: LocalConfig = {}) {
+  const local = openLocal(ctx, config)
   ctx.on('miorin/dictation-refine/local-instruct-models', async () => {
     const { models } = await local.list()
     return models.filter(m => m.phase === 'ready').map(({ id, name }) => ({ id, name }))
