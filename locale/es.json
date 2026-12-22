@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "Modelos locales de seguimiento de instrucciones",
-    "description": "Descarga de Hugging Face modelos pequeños de uso local exclusivo para la revisión del dictado.",
-    "detail": "docs/DETAIL.es.md"
+    "description": "Descargue modelos pequeños de Hugging Face para que Revisión del dictado funcione en este equipo."
   }
 }

@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "Lokale Instruct-Modelle",
-    "description": "Kleine Modelle von Hugging Face herunterladen und lokal ausschließlich für „Diktat überarbeiten“ verwenden.",
-    "detail": "docs/DETAIL.de.md"
+    "description": "Laden Sie kleine Modelle von Hugging Face herunter, damit „Diktat überarbeiten“ auf diesem Computer arbeiten kann."
   }
 }

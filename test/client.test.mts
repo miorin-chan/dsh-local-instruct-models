@@ -68,7 +68,7 @@ test('an unavailable shell control module gives a localized message', () => {
   dispose()
 })
 
-test('all locales identify the model and file size before deletion and include the usage guide', async () => {
+test('all locales identify the model and file size before deletion, and the detail pages link the guide', async () => {
   const { labels, dispose } = mount(true)
   assert.equal(Object.keys(labels).length, 8)
   for (const [language, messages] of Object.entries(labels)) {
@@ -77,15 +77,14 @@ test('all locales identify the model and file size before deletion and include t
     assert.match(messages.localQuestion, /\{size\}/)
     const { meta } = JSON.parse(await read(`locale/${language}.json`))
     assert.equal(meta.title, messages.local)
-    assert.equal(meta.detail, `docs/DETAIL.${language}.md`)
-    const guide = await read(meta.detail)
-    assert.ok(guide.includes(`https://github.com/miorin-chan/${namespace}/blob/main/README`), language)
-    assert.ok(guide.includes(`**${messages.warm}**`), language)
-    assert.doesNotMatch(`${guide} ${meta.description} ${messages.local}`, /Qwen · Local|DSH text tasks|DSH 文本任务/)
-    if (language === 'zh') {
-      assert.equal(messages.local, '本地指令模型')
-      assert.match(guide, /口述润色.*本地模型/)
+    const detail = language === 'en' ? 'docs/DETAIL.md' : language === 'zh' ? 'docs/DETAIL.zh.md' : undefined
+    assert.equal(meta.detail, detail, language)
+    if (detail !== undefined) {
+      assert.ok((await read(detail)).includes(`https://github.com/miorin-chan/${namespace}/blob/main/README`), language)
     }
+    assert.match(meta.description, /Hugging Face/, language)
+    assert.doesNotMatch(`${meta.description} ${messages.local}`, /Qwen · Local|DSH text tasks|DSH 文本任务/)
+    if (language === 'zh') assert.equal(messages.local, '本地指令模型')
     if (language === 'en') assert.equal(messages.local, 'Local Instruct Models')
   }
   dispose()

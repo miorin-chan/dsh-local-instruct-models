@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "Modèles locaux de suivi d’instructions",
-    "description": "Téléchargez depuis Hugging Face de petits modèles locaux réservés à la révision de la dictée.",
-    "detail": "docs/DETAIL.fr.md"
+    "description": "Téléchargez de petits modèles depuis Hugging Face pour que Révision de la dictée fonctionne sur cet ordinateur."
   }
 }

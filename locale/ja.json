@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "ローカル指示追従モデル",
-    "description": "「口述の推敲」専用の小型モデルを Hugging Face からダウンロードし、ローカルで使えます。",
-    "detail": "docs/DETAIL.ja.md"
+    "description": "「口述の推敲」をこのコンピューターで処理できるように、小型モデルを Hugging Face からダウンロードします。"
   }
 }

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Local Instruct Models",
-    "description": "Download small models from Hugging Face for offline use exclusively with Dictation refinement.",
-    "detail": "docs/DETAIL.en.md"
+    "description": "Download small models from Hugging Face so Dictation refinement can work on this computer.",
+    "detail": "docs/DETAIL.md"
   }
 }
