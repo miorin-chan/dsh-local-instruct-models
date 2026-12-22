@@ -1,6 +1,6 @@
 {
   "name": "@miorin/dsh-local-instruct-models",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
   "description": "Run private instruction-tuned models offline for dictation refinement on Linux, macOS and Windows.",
   "type": "module",

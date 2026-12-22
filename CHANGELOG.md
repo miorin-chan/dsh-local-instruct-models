@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 — 2026-12-22
+
+- Expose native plugin details and search keywords to Atlas, shorten the plugin detail page,
+  and align localized copy across eight locales.
+
 ## 0.1.0 — 2026-12-21
 
 - Download, verify, resume, warm up and remove private Qwen2.5 models via `@miorin/local-model-cache`
