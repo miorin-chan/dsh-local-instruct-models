@@ -3,3 +3,4 @@ allowBuilds:
   'esbuild@0.28.2': false
 minimumReleaseAgeExclude:
   - '@miorin/local-model-cache@0.1.0'
+  - '@miorin/dsh-plugin-knobs-ui@0.1.2'
