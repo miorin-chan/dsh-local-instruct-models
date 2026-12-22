@@ -45,7 +45,7 @@ export const LABELS = {
     cancel: "取消",
     incompatible: "缺少必要的界面组件，请更新 DSH。",
     warm: "预热",
-    warmed: "已预热",
+    warmed: "已在内存中",
   },
   ja: {
     local: "ローカル指示追従モデル",
