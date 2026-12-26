@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { requestJsonResult } from '@miorin/dsh-http-bridge/client'
 import { KnobRow, KnobsPanel, KNOBS_DANGER_CLASS } from '@miorin/dsh-plugin-knobs-ui'
 import type { LocalEntry } from '../lib/catalog.js'
 export type UI = typeof import('@deepseek-ai/dsh-client-ui-primitives')
@@ -45,14 +46,13 @@ function useLocalInstructModels() {
     current.current = { controller, writing: !!command }
     setPending(command)
     try {
-      const response = await fetch(new URL('api/local-instruct-models/catalog', document.baseURI), {
-        cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]),
-        ...(command && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command) }),
+      const result = await requestJsonResult(new URL('api/local-instruct-models/catalog', document.baseURI), {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]),
+        ...(command && { method: 'POST', json: command }),
       })
-      if (!response.ok) throw response
-      const data: unknown = await response.json()
-      if (!isCatalog(data)) throw new Error('Invalid local model catalog')
-      if (!controller.signal.aborted) { setCatalog(data); setFailed(false) }
+      if (!result.ok) throw result
+      if (!isCatalog(result.data)) throw new Error('Invalid local model catalog')
+      if (!controller.signal.aborted) { setCatalog(result.data); setFailed(false) }
     } catch {
       if (!controller.signal.aborted) setFailed(true)
     } finally {

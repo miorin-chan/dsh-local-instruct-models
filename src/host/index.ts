@@ -1,5 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-connection'
+import { jsonResponse, readJsonObjectBody, registerFetchRoute } from '@miorin/dsh-http-bridge/host'
 import { validEnvelope, validInput, type Answer, type EditEnvelope } from '../lib/edit.js'
 import { openLocal, type LocalConfig } from '../lib/local.js'
 
@@ -35,20 +36,24 @@ export function apply(ctx: Context, config: LocalConfig = {}) {
       : undefined
     return local.run(id, { text, instructions, prefixes: candidates, ...(cleanEnvelope && { envelope: cleanEnvelope }) }, signal)
   })
-  ctx.effect(() => ctx.connection.fetch.register({
-    path: '/api/local-instruct-models/catalog', methods: ['GET', 'POST'], requestBody: 'buffered',
-    async fetch(request) {
+  const actions = new Set(['warm', 'cancel', 'download', 'remove'])
+  registerFetchRoute(ctx, {
+    path: '/api/local-instruct-models/catalog',
+    methods: ['GET', 'POST'],
+    requestBody: 'buffered',
+    async handle(request, { signal }) {
       const headers = { 'Cache-Control': 'no-store' }
-      if (request.method === 'GET') return Response.json(await local.list(), { headers })
-      if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
-        return new Response(null, { status: 415, headers })
-      }
-      const input = await request.json().catch(() => null)
-      if (typeof input?.id !== 'string' || !['warm', 'cancel', 'download', 'remove'].includes(input.action)) {
+      if (request.method === 'GET') return jsonResponse(await local.list())
+      const body = await readJsonObjectBody(request, {
+        formatError: failure => new Response(null, { status: failure.status, headers }),
+      })
+      if (!body.ok) return body.response
+      const input = body.value
+      if (typeof input.id !== 'string' || typeof input.action !== 'string' || !actions.has(input.action)) {
         return new Response(null, { status: 400, headers })
       }
-      try { return Response.json(await local.manage(input, request.signal), { headers }) }
+      try { return jsonResponse(await local.manage(input, signal)) }
       catch { return new Response(null, { status: 409, headers }) }
     },
-  }))
+  })
 }
