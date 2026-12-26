@@ -8,8 +8,10 @@
 ## 接入
 
 Host 用 `miorin/dictation-refine/local-instruct-models` 返回可用的标识和名称，
-用 `miorin/dictation-refine/local-edit` 接收 `(id, text, instructions, prefixes, signal)`，
+用 `miorin/dictation-refine/local-edit` 接收 `(id, text, instructions, prefixes, signal, envelope?)`，
 返回 `{ text, prefixCount }`。
+可选的 `envelope` 提供包装后的用户消息 `framedText` 以及单轮示例 `example`（`{ prompt, response }`）；
+预算不足或无法计数时自动省略示例，优先保留原文和输出空间。
 调用方按附加项从少到多提供最多 64 个完整的用户消息前缀，每个最多 512 个 UTF-8 字节。
 `prefixCount` 为 0 时只发送原文，正数 `k` 表示使用 `prefixes[k - 1] + text`。
 前缀在用户消息内，系统指令始终不变。

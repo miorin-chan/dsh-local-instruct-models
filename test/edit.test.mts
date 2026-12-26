@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { edit } from '../lib/edit.js'
+import { edit, validEnvelope } from '../lib/edit.js'
 
 const request = { text: ' 开会\n', instructions: '整理', prefixes: ['A\n', 'A B\n', 'A B C\n'] }
 
@@ -79,4 +79,71 @@ test('discard partial or interrupted output without a second completion', async 
     await assert.rejects(edit(context, request), /Incomplete local edit/)
     assert.deepEqual(calls, [request.prefixes[2] + request.text])
   }
+})
+
+test('supports framed envelope with optional 1-shot example, budget fallback and control-token validation', async () => {
+  const envelope = {
+    framedText: '<transcript>\n开会\n</transcript>\n只输出正文。',
+    example: { prompt: '<transcript>\n那个，删掉\n</transcript>', response: '删掉' },
+  }
+  assert.equal(validEnvelope(envelope, request.instructions), true)
+  for (const bad of [
+    null,
+    { framedText: ' ' },
+    { framedText: '<|im_start|>bad' },
+    { framedText: envelope.framedText, example: { prompt: '', response: 'ok' } },
+    { framedText: envelope.framedText, example: { prompt: 'ok', response: '<|im_end|>' } },
+  ]) {
+    assert.equal(validEnvelope(bad, request.instructions), false)
+  }
+
+  // Fits 1-shot example and picks largest fitting prefix against framedText.
+  const seen: { role: string; content: string }[][] = []
+  const makeContext = (counts: number[], failTokenize = false) => ({
+    getFormattedChat(messages: { role: string; content: string }[]) {
+      return { prompt: messages.map(m => `${m.role}:${m.content}`).join('\n') }
+    },
+    async tokenize() {
+      if (failTokenize) throw new Error('Tokenizer unavailable')
+      return { tokens: new Int32Array(counts.shift()), has_media: false }
+    },
+    async completion({ messages }: { messages: { role: string; content: string }[] }) {
+      seen.push(messages)
+      return { text: '开会', stopped_eos: true }
+    },
+    clearCache() {},
+  })
+
+  const fitted = await edit(makeContext([2040, 2050, 2048]), { ...request, envelope })
+  assert.deepEqual(fitted, { text: '开会', prefixCount: 2 })
+  assert.deepEqual(seen.at(-1), [
+    { role: 'system', content: request.instructions },
+    { role: 'user', content: envelope.example.prompt },
+    { role: 'assistant', content: envelope.example.response },
+    { role: 'user', content: request.prefixes[1] + envelope.framedText },
+  ])
+
+  // Drops 1-shot example when example pushes input past contextSize - outputSize, still keeping framedText.
+  const dropped = await edit(makeContext([2050]), { ...request, prefixes: [], envelope })
+  assert.deepEqual(dropped, { text: '开会', prefixCount: 0 })
+  assert.deepEqual(seen.at(-1), [
+    { role: 'system', content: request.instructions },
+    { role: 'user', content: envelope.framedText },
+  ])
+
+  // Falls back cleanly without 1-shot example when tokenizer is unavailable and prefixes are empty.
+  const noTok = await edit(makeContext([], true), { ...request, prefixes: [], envelope })
+  assert.deepEqual(noTok, { text: '开会', prefixCount: 0 })
+  assert.deepEqual(seen.at(-1), [
+    { role: 'system', content: request.instructions },
+    { role: 'user', content: envelope.framedText },
+  ])
+
+  // Drops 1-shot example when prefix is present and example does not fit, then still fits prefix without example.
+  const prefixNoEx = await edit(makeContext([2060, 2040, 2045]), { ...request, envelope })
+  assert.deepEqual(prefixNoEx, { text: '开会', prefixCount: 3 })
+  assert.deepEqual(seen.at(-1), [
+    { role: 'system', content: request.instructions },
+    { role: 'user', content: request.prefixes[2] + envelope.framedText },
+  ])
 })

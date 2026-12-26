@@ -1,4 +1,13 @@
-export interface EditRequest { text: string; instructions: string; prefixes: readonly string[] }
+export interface EditEnvelope {
+  readonly framedText: string
+  readonly example?: { readonly prompt: string; readonly response: string }
+}
+export interface EditRequest {
+  text: string
+  instructions: string
+  prefixes: readonly string[]
+  envelope?: EditEnvelope
+}
 export interface Answer { text: string; prefixCount: number }
 
 export const contextSize = 4096
@@ -26,6 +35,18 @@ export function validInput(text: string, instructions: string) {
   return text.length + instructions.length <= 32768 && !/<\|(?:im_start|im_end|endoftext)\|>/.test(text + instructions)
 }
 
+export function validEnvelope(envelope: unknown, instructions: string): envelope is EditEnvelope {
+  if (!envelope || typeof envelope !== 'object') return false
+  const { framedText, example } = envelope as { framedText?: unknown; example?: unknown }
+  if (typeof framedText !== 'string' || !framedText.trim() || !validInput(framedText, instructions)) return false
+  if (example === undefined) return true
+  if (!example || typeof example !== 'object') return false
+  const { prompt, response } = example as { prompt?: unknown; response?: unknown }
+  return typeof prompt === 'string' && !!prompt.trim()
+    && typeof response === 'string' && !!response.trim()
+    && validInput(framedText + prompt + response, instructions)
+}
+
 async function tokenCount(context: NativeContext, messages: Messages) {
   try {
     // Match completion's Jinja defaults, which differ from getFormattedChat's in llama.node 1.8.
@@ -36,18 +57,41 @@ async function tokenCount(context: NativeContext, messages: Messages) {
   } catch { /* An unavailable tokenizer disables optional prefixes only. */ }
 }
 
-async function select(context: NativeContext, { text, instructions, prefixes }: EditRequest) {
-  const messages = (content: string) => [{ role: 'system', content: instructions }, { role: 'user', content }]
-  const original = { messages: messages(text), prefixCount: 0 }
+async function select(context: NativeContext, { text, instructions, prefixes, envelope }: EditRequest) {
+  const baseText = envelope?.framedText ?? text
+  const example = envelope?.example
+  const exampleText = example ? example.prompt + example.response : ''
+  const buildMessages = (content: string, withExample: boolean): Messages => withExample && example
+    ? [
+        { role: 'system', content: instructions },
+        { role: 'user', content: example.prompt },
+        { role: 'assistant', content: example.response },
+        { role: 'user', content },
+      ]
+    : [{ role: 'system', content: instructions }, { role: 'user', content }]
+
+  let useExample = false
+  let base: number | undefined
+  if (example) {
+    if (validInput(baseText + exampleText, instructions)) {
+      const count = await tokenCount(context, buildMessages(baseText, true))
+      if (count !== undefined && count + outputSize <= contextSize) {
+        useExample = true
+        base = count
+      }
+    }
+    if (!useExample && !prefixes.length) return { messages: buildMessages(baseText, false), prefixCount: 0 }
+  }
+  const original = { messages: buildMessages(baseText, useExample), prefixCount: 0 }
   if (!prefixes.length) return original
-  const base = await tokenCount(context, original.messages)
+  if (!useExample) base = await tokenCount(context, original.messages)
   if (base === undefined) return original
   if (base >= contextSize) throw new Error('Local input too long')
   // Token counts need not increase monotonically when adjacent text is merged.
   for (let i = prefixes.length; i > 0; i--) {
-    const content = prefixes[i - 1] + text
-    if (!validInput(content, instructions)) continue
-    const candidate = messages(content)
+    const content = prefixes[i - 1] + baseText
+    if (!validInput(useExample ? content + exampleText : content, instructions)) continue
+    const candidate = buildMessages(content, useExample)
     const count = await tokenCount(context, candidate)
     if (count === undefined) return original
     if (count + outputSize <= contextSize) return { messages: candidate, prefixCount: i }
