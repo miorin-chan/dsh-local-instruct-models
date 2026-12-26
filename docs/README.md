@@ -10,10 +10,12 @@
 Host 用 `miorin/dictation-refine/local-instruct-models` 返回可用的标识和名称，
 用 `miorin/dictation-refine/local-edit` 接收 `(id, text, instructions, prefixes, signal, envelope?)`，
 返回 `{ text, prefixCount }`。
-可选的 `envelope` 提供包装后的用户消息 `framedText` 以及单轮示例 `example`（`{ prompt, response }`）；
-预算不足或无法计数时自动省略示例，优先保留原文和输出空间。
+可选的 `envelope` 提供包装后的基础用户正文 `framedText` 以及单轮示例 `example`（`{ prompt, response }`）；
+仅在 4,096 词元窗口仍能留出 2,048 个生成词元时，才把 `example` 作为前置用户/助手轮次放入请求，
+预算不足或无法计数时自动省略示例。
 调用方按附加项从少到多提供最多 64 个完整的用户消息前缀，每个最多 512 个 UTF-8 字节。
-`prefixCount` 为 0 时只发送原文，正数 `k` 表示使用 `prefixes[k - 1] + text`。
+基础用户正文在提供 `envelope` 时为 `envelope.framedText`，否则为 `text`；
+`prefixCount` 为 0 时只发送该基础正文，正数 `k` 表示在其前拼接 `prefixes[k - 1]`。
 前缀在用户消息内，系统指令始终不变。
 私有指专用于润色。同一 Host 内的插件属于同一信任边界。
 管理路由只接受清单查询、下载、取消、预热和删除。
