@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 — 2026-12-26
+
+- Support the DSH 0.4.0 release line.
+- Support framed transcript envelopes and few-shot turns in local edits.
+
 ## 0.1.1 — 2026-12-22
 
 - Expose native plugin details and search keywords to Atlas, shorten the plugin detail page,
